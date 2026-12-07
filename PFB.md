@@ -40,3 +40,11 @@ Ours are `pfb-*`. Upstream's (`ci.yml`, `release.yml`, `nightly.yml`, …) are *
 2. New KiStack, if there is one: `python3 scripts/kistack.py bump <commit of CoolNamesAllTaken/kistack pfb/main>`.
 3. Commit and push to `pfb/main`, then `git tag v0.16.5-pfb.2 && git push origin v0.16.5-pfb.2`.
 4. In claud: `python3 agents/backplane/backplane.py bump --pr`.
+
+## KiCad runtime pin
+
+`native/host/src/kicad/install.rs` `LINUX` names our Backplane_KiCad fork's Linux build (`FROM`), e.g.
+`10.99.0-bp.13.5-pfb.1`: upstream bp.13.5 plus #36 (glycin-free gdk-pixbuf, so the GTK GUI runs on a
+server) and #37. Only Linux is built by us; `MAC` and `WINDOWS` still name upstream's builds and are
+not used by claud. `pfb-release.yml` refuses to sign a commit whose LINUX pin is not in its release's
+`SHA256SUMS` at that size.
