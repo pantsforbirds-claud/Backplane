@@ -46,7 +46,9 @@ Ours are `pfb-*`. Upstream's (`ci.yml`, `release.yml`, `nightly.yml`, …) are *
 ## KiCad runtime pin
 
 `native/host/src/kicad/install.rs` `LINUX` names our Backplane_KiCad fork's Linux build (`FROM`), e.g.
-`10.99.0-bp.13.5-pfb.1`: upstream bp.13.5 plus #36 (glycin-free gdk-pixbuf, so the GTK GUI runs on a
-server) and #37. Only Linux is built by us; `MAC` and `WINDOWS` still name upstream's builds and are
+`10.99.0-bp.13.5-pfb.2`: upstream bp.13.5 plus #36 (glycin-free gdk-pixbuf, so the GTK GUI runs on a
+server) and #37 (pfb.1), plus our co-edit fixes (pfb.2, Backplane_KiCad PR #1: UndoAgentChange takes back only
+the caller's own changes, a launcher-claimed session owner may take back agents' changes, undo records name
+the caller and the change, `undone` notices; capability `coedit-undo-actor`). Only Linux is built by us; `MAC` and `WINDOWS` still name upstream's builds and are
 not used by claud. `pfb-release.yml` refuses to sign a commit whose LINUX pin is not in its release's
 `SHA256SUMS` at that size.
