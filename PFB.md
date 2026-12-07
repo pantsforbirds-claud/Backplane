@@ -1,6 +1,8 @@
 # Pants for Birds fork of Backplane
 
 CoolNamesAllTaken/backplane is our fork of [BackplaneWorks/Backplane](https://github.com/BackplaneWorks/Backplane).
+It is staged on pantsforbirds-claud/Backplane until the owner moves it there
+(claud t-1631 `migrate.sh`); the KiCad runtime and KiStack forks stay on pantsforbirds-claud.
 We fix bugs and add features here; we don't file issues or PRs upstream. We don't build the hub, app or
 installers. What the claud fleet takes from a release of ours is the signed manifest and, at its commit,
 the KiCad runtime pin, the KiStack pin and the bundled skills (claud: `agents/backplane/backplane.py`).
@@ -14,9 +16,9 @@ the KiCad runtime pin, the KiStack pin and the bundled skills (claud: `agents/ba
 
 ## Our pieces
 
-- KiCad runtime: [CoolNamesAllTaken/Backplane_KiCad](https://github.com/CoolNamesAllTaken/Backplane_KiCad)
+- KiCad runtime: [pantsforbirds-claud/Backplane_KiCad](https://github.com/pantsforbirds-claud/Backplane_KiCad)
   (`native/host/src/kicad/install.rs`: `FROM` and the `LINUX` pin; only Linux x86_64 is built).
-- KiStack: [CoolNamesAllTaken/kistack](https://github.com/CoolNamesAllTaken/kistack) (`scripts/kistack.py`
+- KiStack: [pantsforbirds-claud/kistack](https://github.com/pantsforbirds-claud/kistack) (`scripts/kistack.py`
   `REPO`; `python3 scripts/kistack.py bump <commit>` vendors it into `deploy/kistack`).
 - Release key: ed25519, public half in `deploy/pfb-release.pub`, private half only in the repo secret
   `PFB_RELEASE_KEY` (+ `PFB_RELEASE_KEY_ID`) and the owner's offline backup. Upstream's hub trusts only
@@ -37,7 +39,7 @@ Ours are `pfb-*`. Upstream's (`ci.yml`, `release.yml`, `nightly.yml`, …) are *
 
 1. Pin a new KiCad runtime, if there is one: the `LINUX` line of `install.rs` (version, release, asset,
    sha256 from its `SHA256SUMS`, size).
-2. New KiStack, if there is one: `python3 scripts/kistack.py bump <commit of CoolNamesAllTaken/kistack pfb/main>`.
+2. New KiStack, if there is one: `python3 scripts/kistack.py bump <commit of pantsforbirds-claud/kistack pfb/main>`.
 3. Commit and push to `pfb/main`, then `git tag v0.16.5-pfb.2 && git push origin v0.16.5-pfb.2`.
 4. In claud: `python3 agents/backplane/backplane.py bump --pr`.
 

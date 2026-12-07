@@ -40,7 +40,7 @@ jobs:
       contents: write
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
-      # a staging copy of the forks may name its own KiCad fork (repo variable); else install.rs's FROM
+      # another copy of the KiCad fork may be named (repo variable PFB_KICAD_REPO); else install.rs's FROM
       KICAD_REPO_OVERRIDE: ${{ vars.PFB_KICAD_REPO }}
     steps:
       - name: Check out the tag

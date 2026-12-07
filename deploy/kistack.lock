@@ -1,4 +1,4 @@
-# KiStack (github.com/CoolNamesAllTaken/kistack), tracked in Backplane's git: its skills/ and
+# KiStack (github.com/pantsforbirds-claud/kistack), tracked in Backplane's git: its skills/ and
 # LICENSE at this commit live in deploy/kistack, and every build ships exactly
 # that beside the hub (scripts/kistack.py; the hub fetches nothing). The
 # sha256 of the skills/ tree (each file's sha256 and path, sorted, hashed
