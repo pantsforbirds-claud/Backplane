@@ -1,0 +1,140 @@
+name: PFB signed release (manifest only)
+
+# Our fork's releases (CoolNamesAllTaken/backplane). No hub, app or installer is built: a release is a
+# signed manifest.json naming the tagged commit, which is all claud trusts (agents/backplane/backplane.py):
+# from that commit it reads the KiCad runtime pin (native/host/src/kicad/install.rs, LINUX), the KiStack
+# pin (deploy/kistack.lock) and the bundled skills (deploy/skills).
+#
+# A tag v<upstream release>-pfb.<n> on pfb/main (protected by a tag ruleset) runs it. It checks, then signs
+# and publishes manifest.json, manifest.json.sig and manifest.json.keyid, the same schema and signature
+# as upstream's release.yml (ed25519, `openssl pkeyutl -sign -rawin`):
+# - the tag is on pfb/main, and no release of it exists (a published release is never replaced);
+# - the KiCad pin's asset is in its release's SHA256SUMS at that sha256 and size;
+# - deploy/kistack matches deploy/kistack.lock (scripts/kistack.py verify);
+# - the signing key's public half is deploy/pfb-release.pub at the tagged commit, and its key id is
+#   PFB_RELEASE_KEY_ID; the signature verifies with that file before anything is published.
+# Secrets: PFB_RELEASE_KEY (the ed25519 private key, PEM), PFB_RELEASE_KEY_ID (16 hex: sha256 of the raw
+# 32-byte public key, first 16 hex digits). Without them the run fails and publishes nothing.
+# workflow_dispatch with `tag` releases an existing tag (e.g. one pushed before the key was added).
+on:
+  push:
+    tags: ['v*-pfb.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing tag v*-pfb.* to release
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pfb-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      # a staging copy of the forks may name its own KiCad fork (repo variable); else install.rs's FROM
+      KICAD_REPO_OVERRIDE: ${{ vars.PFB_KICAD_REPO }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: The tag, its branch, no release yet
+        id: tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-pfb\.[0-9]+$ ]] || { echo "::error::$TAG is not v<x.y.z>-pfb.<n>"; exit 1; }
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          git fetch -q origin pfb/main
+          git merge-base --is-ancestor "$commit" FETCH_HEAD || { echo "::error::$TAG ($commit) is not on pfb/main"; exit 1; }
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::release $TAG exists already: a published release is never replaced. Tag a new -pfb.N."; exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: The KiCad runtime pin is published, at that sha256 and size
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          import json, os, re, subprocess, sys, urllib.request
+          src = open("native/host/src/kicad/install.rs").read()
+          m = re.search(r'pub const LINUX: Package = Package \{([^}]*)\}', src)
+          f = dict(re.findall(r'(\w+): "([^"]*)"', m.group(1)))
+          size = int(re.search(r"size: (\d+)", m.group(1)).group(1))
+          repo = os.environ.get("KICAD_REPO_OVERRIDE") or re.search(r'pub const FROM: &str = "github\.com/([^"]+)"', src).group(1)
+          v = f["version"]
+          assert f["release"] == f"backplane-kicad-v{v}" and f["asset"] == f"backplane-kicad-linux-x86_64-{v}.tar.gz", f
+          sums = urllib.request.urlopen(f"https://github.com/{repo}/releases/download/{f['release']}/SHA256SUMS", timeout=60).read().decode()
+          lines = {tuple(l.split(None, 1)) for l in sums.splitlines() if l.strip()}
+          if not {(f["sha256"], f["asset"]), (f["sha256"], "./" + f["asset"])} & lines:
+              sys.exit(f"::error::{f['asset']} sha256 {f['sha256']} is not in {repo} {f['release']} SHA256SUMS")
+          assets = json.loads(subprocess.run(["gh", "api", f"repos/{repo}/releases/tags/{f['release']}", "--jq", ".assets"],
+                                             check=True, capture_output=True, text=True).stdout)
+          got = {a["name"]: a["size"] for a in assets}.get(f["asset"])
+          if got != size:
+              sys.exit(f"::error::{f['asset']} is {got} bytes in {repo} {f['release']}, the pin says {size}")
+          print(f"KiCad pin ok: {repo} {f['release']} {f['asset']} sha256 {f['sha256']} size {size}")
+          EOF
+
+      - name: KiStack copy matches its lock
+        run: python3 scripts/kistack.py verify
+
+      - name: Sign the manifest (fails without the key; nothing is published)
+        shell: bash
+        env:
+          KEY: ${{ secrets.PFB_RELEASE_KEY }}
+          KEY_ID: ${{ secrets.PFB_RELEASE_KEY_ID }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY" ] || [ -z "$KEY_ID" ]; then
+            echo "::error::secrets PFB_RELEASE_KEY and PFB_RELEASE_KEY_ID are not set: nothing is signed or published"; exit 1
+          fi
+          test -s deploy/pfb-release.pub || { echo "::error::deploy/pfb-release.pub is missing at $TAG"; exit 1; }
+          umask 077
+          k="$RUNNER_TEMP/k.pem"; printf '%s\n' "$KEY" > "$k"
+          openssl pkey -in "$k" -pubout -out "$RUNNER_TEMP/derived.pub"
+          if ! cmp -s <(openssl pkey -pubin -in "$RUNNER_TEMP/derived.pub" -outform DER) <(openssl pkey -pubin -in deploy/pfb-release.pub -outform DER); then
+            rm -f "$k"; echo "::error::PFB_RELEASE_KEY is not the key of deploy/pfb-release.pub"; exit 1
+          fi
+          der_id="$(openssl pkey -pubin -in deploy/pfb-release.pub -outform DER | tail -c 32 | sha256sum | cut -c1-16)"
+          [ "$der_id" = "$KEY_ID" ] || { rm -f "$k"; echo "::error::PFB_RELEASE_KEY_ID $KEY_ID is not the key's id $der_id"; exit 1; }
+          python3 - <<'EOF'
+          import json, os
+          tag = os.environ["TAG"]
+          m = {"schema": 1, "tag": tag, "version": tag[1:], "channel": "stable", "commit": os.environ["COMMIT"], "assets": {}}
+          open("manifest.json", "w").write(json.dumps(m, indent=1))
+          EOF
+          openssl pkeyutl -sign -inkey "$k" -rawin -in manifest.json -out manifest.json.sig
+          rm -f "$k"
+          printf '%s' "$KEY_ID" > manifest.json.keyid
+          openssl pkeyutl -verify -pubin -inkey deploy/pfb-release.pub -rawin -in manifest.json -sigfile manifest.json.sig
+          cat manifest.json; echo
+
+      - name: Publish (manifest and signature only)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          set -euo pipefail
+          notes="Signed manifest of ${GITHUB_REPOSITORY} at ${COMMIT} (tag ${TAG}): the KiCad runtime pin (native/host/src/kicad/install.rs), KiStack (deploy/kistack.lock) and the bundled skills (deploy/skills) of that commit. No hub or app is built. Verify: openssl pkeyutl -verify -pubin -inkey deploy/pfb-release.pub -rawin -in manifest.json -sigfile manifest.json.sig (key id $(cat manifest.json.keyid))."
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Backplane ${TAG}" --notes "$notes" \
+            manifest.json manifest.json.sig manifest.json.keyid
