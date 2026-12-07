@@ -22,7 +22,7 @@ layout disagree, follow the datasheet and the reference.
 
 ## Save progress to the configured board
 
-Resolve the canonical path from the project root's `.backplane.json` (`project`, or explicit `pcb`). After each meaningful group, save even unfinished placement to that exact file with `SaveDocument` or `--save`; do not leave progress only in the server or a final copy. Read back the saved path and show it with `viewer_show`, then verify the viewer and history refer to that saved file; report any mismatch. Preserve its `<native-filename>.backplane.json` companion. Keep backups/intermediates separate; validate any staging output and promote it back with a backup. The person may be editing the same board or schematic in KiCad while you work, and other agents too: edit through IPC, which reaches the open editor live. Never ask the person to close KiCad, save, revert, stop editing or wait for you, and never rewrite the .kicad_pcb, .kicad_sch, .kicad_pro or .kicad_dru file directly while KiCad has the project open; change design rules by name over IPC (EditCustomRules) and net classes and board setup over IPC, so nobody's rules are overwritten. An update answered ISC_DEFERRED (or a delete IDS_DEFERRED) touches what the person is editing right now: it lands when they finish, merged with their edit; check GetNotices. Alternate files require an explicit experiment request.
+In this fleet (adapted from upstream: agents/backplane/adapters in the claud repo): the board is a file in your own worktree or copy; there is no `.backplane.json`, no viewer and nobody editing it live. Open it with the backplane tool `kicad_open` (or `kicad_ipc_status`), change it with `kicad_edit` ops, `kicad_place`/`kicad_add_*` or `kicad_ipc`, and save milestones, unfinished work included, with `kicad_save` (or `SaveDocument` through `kicad_ipc`): it writes the board in stock KiCad 10 format and refuses, writing nothing, if KiCad 10 can't hold the design. KiCad works on a private working copy, so nothing else reaches the board's file; never edit the .kicad_pcb, .kicad_sch, .kicad_pro or .kicad_dru text yourself while it is open. Look at your work with `viewer_render` (2D layers, 3D views, `focus` on a part) and attach the PNGs that show the change to your report: `viewer_show` only answers paths, because no one watches a viewer here. Change design rules over IPC (`kicad_ipc` EditCustomRules) and net classes over IPC (SetNetClasses, SetNetClassAssignments): `kicad_save` writes them into the project's .kicad_dru and .kicad_pro, and `kicad_drc` already checks with them. Board setup (SetBoardDesignRules) is refused, because stock KiCad 10 can't read the fork's version of it: `kicad_close`, then edit the .kicad_pro or .kicad_dru yourself. `kicad_ipc` sends only the commands `kicad_ipc_status` lists as `ipc_allowed`. Keep backups and intermediate outputs in your task's scratch folder. The placement scripts below talk to that KiCad themselves: see "Working with the board".
 
 ## Why parts go where they go
 
@@ -237,8 +237,8 @@ After each group of parts, check before going on:
   cap, a ground pad without a via site, a two-pin part with uneven gaps, a
   long chain link, an RF shunt off the path, a blocked pin front.
 - **Routability.** (`route_check.py` and `grid_router.py` answer whether a
-  placement can be routed; they do not route the board. In Backplane the
-  board's tracks come from the `kicad_edit` tool's `route` op.)
+  placement can be routed; they do not route the board. In this fleet
+  tracks are laid with the `kicad_edit` tool's `add` op; there is no router.)
   `scripts/route_check.py <board> --ic <IC>` routes every
   local connection on the top layer in two orders, then every net that leaves
   the area to the board edge. The local connections must all exist on the
@@ -298,26 +298,26 @@ satisfy and why.
 ## Working with the board
 
 Read and change the board through KiCad's IPC API, never by editing the
-`.kicad_pcb` text. In Backplane, open the board once with the `kicad_ipc`
-tool (`kiapi.common.commands.OpenDocument`); the scripts then talk to that
-KiCad server with kicad-python.
+`.kicad_pcb` text. In this fleet, open the board with the backplane tool
+`kicad_open <board>`. Its answer carries `socket` and `work_board`: the
+headless KiCad and the private working copy it has open. The scripts talk to
+that KiCad with kicad-python; give them the working copy, and set the socket:
 
-Run every script through `scripts/run.sh`, for example
-`scripts/run.sh pin_sides.py <board> U1`. The first run makes the scripts'
-own Python environment from `requirements.txt` (exact versions, Python 3.12
-or newer) under `~/.cache/kistack/layout-placement`, with uv when it is
-installed, else with python3 and pip. It installs nothing elsewhere.
+    KICAD_API_SOCKET=<socket> scripts/run.sh pin_sides.py <work_board> U1
 
-- Always pass the project's configured `.kicad_pcb`, the one Backplane's
-  viewer shows. A script refuses a board that the nearest `.backplane.json`
-  does not name. Set `LAYOUT_PLACEMENT_ALTERNATE=1` only when the user asked
-  for an alternate board.
+`run.sh` uses the Python environment the fleet built from `requirements.txt`
+(`LAYOUT_PLACEMENT_PYTHON`); it installs nothing.
+
+- Always pass `work_board`, never the project's own `.kicad_pcb`: a script
+  refuses a board KiCad does not have open. Set `LAYOUT_PLACEMENT_ALTERNATE=1`
+  only when the user asked for an alternate board.
 - A script uses the one KiCad server that has the board open. It stops when
   none has it, when several have it, or when `KICAD_API_SOCKET` names a
   server with another board. It never picks a board by itself.
-- `scripts/move.py <board> REF=x,y,rot[,F|B] ... [--save]` moves parts as one
-  commit. Without `--save` the change lives in the server only, and the
-  checks read the server, so you can try a move, check it and move again.
+- `scripts/move.py <work_board> REF=x,y,rot[,F|B] ...` moves parts as one
+  commit. The change lives in the server, and the checks read the server, so
+  you can try a move, check it and move again. Do not pass `--save`: it would
+  write the working copy in the KiCad fork's own format, which reaches nothing.
 - `move.py` checks every argument before it asks KiCad anything, takes
   each part once per call, and refuses a reference that two footprints
   share, or a part with custom properties (this KiCad's footprint update
@@ -327,23 +327,15 @@ installed, else with python3 and pip. It installs nothing elsewhere.
   moved part's position reads back wrong after the commit, it puts the parts
   back and does not save. It exits non-zero whenever the board was not
   changed as asked.
-- `--save` writes the board KiCad has open, which the script has checked is
-  the configured one, and keeps its `.backplane.json` companion file.
-  Before any change it refuses a companion that a save would lose part of
-  (an unknown version, other top-level keys, properties for an item the
-  board does not have). It also refuses to save when the board or the
-  companion changed on disk meanwhile. After the save it checks that every
-  extension record and custom property survived, and puts back a record
-  the save dropped. A copy of the companion is kept under
-  `~/.cache/kistack/layout-placement/backups`.
+- After each group of parts, save with the backplane tool `kicad_save <board>`
+  (the project's board, not `work_board`). It writes stock KiCad 10 format and
+  checks that KiCad 10 loads it.
 - `scripts/ipc_board.py` loads pads, courtyards, outline and fixed copper for
   your own checks.
-- kicad-cli DRC reads the file, so save first.
-- Backplane stops an idle server, and unsaved moves go with it. Save after
-  each group of parts. If a script says no server has the board open, open
-  it again with `OpenDocument`. Only if that keeps happening, run your own
-  server, `kicad-cli api-server --socket <dir>/api.sock <board>`, and set
-  `KICAD_API_SOCKET=ipc://<dir>/api.sock`. Never let two servers save the
-  same board, and let one agent at a time move parts on it.
+- `kicad-cli` (stock KiCad 10) DRC reads the file, so save first; the backplane
+  tool `kicad_drc` checks what is open now and answers only what changed.
+- The fleet stops a KiCad idle for an hour, and unsaved moves go with it. If a
+  script says no server has the board open, `kicad_open` it again. Never start
+  your own `kicad-cli api-server`, and let one agent at a time move parts.
 
 Run each script in the foreground and wait for its result.

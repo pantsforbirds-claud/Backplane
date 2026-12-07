@@ -1,8 +1,8 @@
-# KiStack (github.com/BackplaneWorks/kistack), tracked in Backplane's git: its skills/ and
+# KiStack (github.com/CoolNamesAllTaken/kistack), tracked in Backplane's git: its skills/ and
 # LICENSE at this commit live in deploy/kistack, and every build ships exactly
 # that beside the hub (scripts/kistack.py; the hub fetches nothing). The
 # sha256 of the skills/ tree (each file's sha256 and path, sorted, hashed
 # again) is checked at every build. Change all three only with
 #   python3 scripts/kistack.py bump <commit>
-rev 2c6b542d7a45b5993895764754573d1b8695953f
-skills e49a378493523425b2fc4729625425ff709d6f28eba4352ab905fa428415da11
+rev 730a25774edaa98753ff63d8f0471de99ec9eefb
+skills 80f66c3c0ed8f8fe6757d2ee72a66f7c976259c970210067c848d5b08fd47c08
