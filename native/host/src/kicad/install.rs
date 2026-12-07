@@ -29,7 +29,7 @@ pub fn size_words(p: &Package) -> String {
     if mb == 0 { "about 1 GB".into() } else if mb >= 1000 { format!("about {:.1} GB", p.size as f64 / (1u64 << 30) as f64) } else { format!("about {mb} MB") }
 }
 /// Where the releases are (said in the consent note, and the script's download base).
-pub const FROM: &str = "github.com/BackplaneWorks/Backplane_KiCad";
+pub const FROM: &str = "github.com/CoolNamesAllTaken/Backplane_KiCad";
 
 /// Install.pick: the package for an OS and architecture (Rust's names or uname's), None where none is published.
 pub fn pick(os: &str, arch: &str) -> Option<&'static Package> {

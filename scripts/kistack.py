@@ -36,7 +36,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "deploy/kistack"
 LOCK = "deploy/kistack.lock"
-REPO = "BackplaneWorks/kistack"
+# our fork (CoolNamesAllTaken/kistack); BACKPLANE_KISTACK_REPO names another copy of it (a staging fork)
+REPO = os.environ.get("BACKPLANE_KISTACK_REPO") or "CoolNamesAllTaken/kistack"
 # Backplane's own plugin manifest:
 # never the repository's, whose hooks or .mcp.json would run in every Claude
 MANIFEST = '{"name":"kistack","description":"KiStack KiCad skills by American Embedded"}\n'
