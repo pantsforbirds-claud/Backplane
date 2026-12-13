@@ -19,11 +19,25 @@ This skill is not for selecting specific parts/part numbers, and you shouldn't d
 
 ### Save work in place
 
-In this fleet (adapted from upstream: agents/backplane/adapters in the claud repo): the schematic is a file in your own worktree or copy; there is no `.backplane.json`, no viewer and nobody editing it live. Edit it over KiCad's IPC API with the backplane tool `kicad_ipc` on the root `.kicad_sch` (`kiapi.schematic.*` commands; `kicad_ipc_status` lists them and gives the document to use, `"$doc"` in a message stands for it). Wrap edits in `BeginCommit` and `EndCommit`. Save milestones, unfinished work included, with `SaveDocument` through `kicad_ipc` or with `kicad_save <root .kicad_sch>`: every sheet is written in stock KiCad 10 format, and nothing is written if KiCad 10 can't hold it. KiCad works on a private working copy, so nothing else reaches the project's files; never edit the .kicad_sch text while it is open. `kicad_edit` has no schematic ops here. For pictures use `viewer_render` on the .kicad_sch (`sheet`: a page number or "all"; it renders what is open now) and attach the ones that show your change to your report: `viewer_show` only answers paths, because no one watches a viewer here. Run ERC with `kicad_erc`. Keep backups and intermediates in your task's scratch folder; never rename active sheets.
+In this fleet (adapted from upstream: agents/backplane/adapters in the claud repo): the schematic is a file in your own worktree or copy; there is no `.backplane.json`, no viewer and nobody editing it live. Edit it over KiCad's IPC API with the backplane tool `kicad_ipc` on the root `.kicad_sch` (`kiapi.schematic.*` commands; `kicad_ipc_status` lists them and gives the document to use, `"$doc"` in a message stands for it). Wrap edits in `BeginCommit` and `EndCommit`. Save milestones, unfinished work included, with `SaveDocument` through `kicad_ipc` or with `kicad_save <root .kicad_sch>`: every sheet is written in stock KiCad 10 format, and nothing is written if KiCad 10 can't hold it. KiCad works on a private working copy, so nothing else reaches the project's files; never edit the .kicad_sch text while it is open. `kicad_edit` has no schematic ops here. For pictures use `viewer_render` on the .kicad_sch (`sheet`: a page number or "all"; it renders what is open now) and attach the ones that show your change to your report: `viewer_show` only answers paths, because no one watches a viewer here. Run ERC with `kicad_erc` and the owner's style rules with `kicad_sch_style` (next section). Keep backups and intermediates in your task's scratch folder; never rename active sheets.
+
+### The owner's schematic style rules (2026-12-13): check them before you post
+
+Every agent-made schematic edit in this fleet follows these rules (the owner's words):
+
+1. Net labels sit on a wire that runs fully under the label; label text crosses no line.
+2. Small parts like pull-ups/pull-downs, decoupling and series resistors attach directly to the line they serve (on or beside that wire/pin), not parked in a corner with long runs or labels.
+3. No text (values, references, fields, labels, notes) overlaps other text, symbols or any graphic line.
+4. Text inside symbols overlaps no other text or graphics.
+5. No junction directly on a symbol pin end: leave at least one grid unit of wire between the pin and the junction (e.g. capacitor top pin -> 1 unit vertical wire -> junction on the horizontal wire).
+
+Run the backplane tool `kicad_sch_style` on the root `.kicad_sch` after your edits and before every save you post. With the schematic open in your session it compares with the schematic as opened (`new` / `resolved`, like `kicad_drc`); for a file on a branch give `against: "origin/main"` (any git revision). Fix every NEW violation it lists (rule, sheet, location in mm, the item and what it hits) and run it again until `new` is empty; rule 2 is a heuristic warning: fix it, or say in your report why that part has to stay where it is. Violations that were there before you started are not yours to fix unless asked. `kicad_erc` shows the counts too, and a schematic `kicad_save` says how many are new. To see where they are: `kicad-cli sch export svg -o DIR <root .kicad_sch>` of a saved copy, then `python3 /opt/claud/backplane/schstyle.py <root .kicad_sch> --overlay DIR` writes `*-style.svg` with each violation ringed and numbered by rule.
+
+While drawing that means: every net label on a wire stub at least as long as its text (not at the end of a short stub, not straight on a pin end); fields, labels and notes clear of wires, pins, symbol bodies and each other; pull-ups/downs, decoupling and series parts wired straight onto the line they serve; one grid unit (1.27 mm) of wire between a pin and a junction.
 
 ### How to draw the schematic
 
-You can move anything around and label things. Generally, do most wiring with labels instead of drawing lines, with an important exception listed further below. Ensure all labels have 50mil text size.
+You can move anything around and label things. Generally, do most wiring with labels instead of drawing lines (each label on a wire that runs fully under it: rule 1 above), with an important exception listed further below. Ensure all labels have 50mil text size.
 
 You should color related nets so they stand out (e.g., SPI1 is one color, I2C2 is another, power supply lines are divided by purpose, etc.). Critically, don't just lazily color all of the nets in a single block the same color unless this truly makes sense.
 

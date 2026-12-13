@@ -4,5 +4,5 @@
 # sha256 of the skills/ tree (each file's sha256 and path, sorted, hashed
 # again) is checked at every build. Change all three only with
 #   python3 scripts/kistack.py bump <commit>
-rev 730a25774edaa98753ff63d8f0471de99ec9eefb
-skills 80f66c3c0ed8f8fe6757d2ee72a66f7c976259c970210067c848d5b08fd47c08
+rev a2fc277af4be8013b0439ba44454880ebadc05aa
+skills edbc1e7352f280c3276a7a3efd06f476137d9cfe0744370e1a8175e5cb5821f2
